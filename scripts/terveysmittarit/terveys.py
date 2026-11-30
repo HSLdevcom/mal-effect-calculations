@@ -4,6 +4,8 @@ Use --check to validate without saving. The default output is a local copy in
 results/terveysmittarit, preserving the shared template.
 Population/employment totals are aggregated automatically by Rscript (requires
 the R yaml package), using forecast mappings from scenarios.tsv or --forecast.
+All transit vehicle columns are imported; bus grouping and other calculation
+formulas are preserved from the selected template, including sensitivity exports.
 """
 
 import argparse
@@ -44,6 +46,7 @@ TABLES = (
     ("vehicle_kms_vdfs_areas.txt", 21, 6),
     ("trips_areas.txt", 41, 6),
     ("noise_areas.txt", 53, 6),
+    ("transit_kms_areas.txt", 62, 6),
 )
 
 # Current Helmet noise schema, independent of the template's older labels.
@@ -71,6 +74,7 @@ def prepare_landuse(workbook, scenarios, forecast_overrides=None, rscript="Rscri
                 )
             forecast = matches[0]
         manifest.append({"sheet": sheet, "forecast": forecast})
+        print(f"{sheet}: land use <- {forecast}/*.pop, *.wrk -> B32:C37")
     executable = shutil.which(str(rscript))
     if executable is None:
         raise FileNotFoundError("Rscript was not found; use --rscript with its full path")
@@ -116,11 +120,25 @@ def prepare_tables(workbook, result_dir, scenarios=None):
         worksheet = workbook[sheet_name]
         for file_name, header_row, row_count in TABLES:
             path = result_dir / results_folder / file_name
+            if not path.is_file():
+                raise FileNotFoundError(
+                    f"{path}: missing input for {sheet_name}. "
+                    "Update the scenario's Helmet results before exporting; "
+                    "template values must not be reused."
+                )
             df = pandas.read_csv(path, sep=r"\s+", index_col=0)
             expected_headers = [
                 str(worksheet.cell(header_row, col).value)
                 for col in range(2, len(df.columns) + 2)
             ]
+            if file_name == "transit_kms_areas.txt":
+                # Require the whole template table so omitted vehicle columns
+                # cannot leave stale values used by the calculation formulas.
+                headers = [worksheet.cell(header_row, col).value
+                           for col in range(2, worksheet.max_column + 1)]
+                while headers and headers[-1] is None:
+                    headers.pop()
+                expected_headers = [str(value) for value in headers]
             if file_name == "noise_areas.txt":
                 # Accept the current schema even when the template is older.
                 # Legacy inputs must still match their template exactly.
@@ -187,8 +205,9 @@ def main():
     # python scripts/terveysmittarit/terveys.py --baseline Vertailupohja_2045_Ruuhkainen_tieverkko_H51 --plan Suunnitelmaluonnos_2045_Ruuhkainen_tieverkko_H51 --target Tavoiteverkko_2045_Ruuhkainen_tieverkko_H51 --forecast Suunnitelmaluonnos_2045_Ruuhkainen_tieverkko_H51=2045_suunnitelma_ruuhkainen_tieverkko_cco45 --output "results/terveysmittarit/terveys_tieverkko.xlsx"
     # python scripts/terveysmittarit/terveys.py --baseline Vertailupohja_2045_Taantuva_a_H51 --plan Suunnitelmaluonnos_2045_Taantuva_H51 --target Tavoiteverkko_2045_Taantuva_H51 --forecast Suunnitelmaluonnos_2045_Taantuva_H51=2045_suunnitelma_taantuva_cco23 --output "results/terveysmittarit/terveys_taantuva.xlsx" --check
     # Export Ruuhkainen joukkoliikenne to a separate Excel workbook:
-    # The plan sheet uses Tavoiteverkko results, matching scenarios.tsv.
-    # python scripts/terveysmittarit/terveys.py --baseline Vertailupohja_2045_Ruuhkainen_joukkoliikenne_H51 --plan Tavoiteverkko_2045_Ruuhkainen_joukkoliikenne_H51 --target Tavoiteverkko_2045_Ruuhkainen_joukkoliikenne_H51 --output "results/terveysmittarit/terveys_joukkoliikenne.xlsx"
+    # Both forecasts use the dedicated maksimikasvu .pop/.wrk files.
+    # The plan sheet uses Tavoiteverkko results AND land use (no separate plan run).
+    # python scripts/terveysmittarit/terveys.py --baseline Vertailupohja_2045_Ruuhkainen_jkl_H51 --plan Tavoiteverkko_2045_Ruuhkainen_jkl_H51 --target Tavoiteverkko_2045_Ruuhkainen_jkl_H51 --output "results/terveysmittarit/terveys_joukkoliikenne.xlsx"
     # Open the exported workbook in Excel (Windows Command Prompt):
     # start "" "results\terveysmittarit\terveys_joukkoliikenne.xlsx"
     # Override only the baseline; the other sheets use their main scenarios:
