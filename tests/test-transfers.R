@@ -41,4 +41,26 @@ expect_error(summarise_transfer_areas(bind_rows(origins, origins[1, ]), zone_are
 expect_error(summarise_transfer_areas(bind_rows(
   origins, mutate(origins[-1, ], scenario = "missing_origin")
 ), zone_areas))
+# Combine both AHT classes using their raw demand, weighting the boarding means.
+modes <- data.frame(
+  mode = c("work", "leisure"), demand = c(10, 30), mean = c(1.2, 1.6)
+)
+aht <- bind_rows(lapply(seq_len(nrow(modes)), function(i) {
+  summarise_transfer_origins(data.frame(
+    origin = "1", destination = "2",
+    transit_demand = modes$demand[i], average_boardings = modes$mean[i]
+  ), c("1", "2"))
+})) %>% summarise_transfer_modes()
+stopifnot(aht$transit_demand == 40)
+stopifnot(isTRUE(all.equal(aht$boardings, 60)))
+stopifnot(isTRUE(all.equal(aht$transfer_events, 20)))
+stopifnot(isTRUE(all.equal(aht$boardings_per_trip, 1.5)))
+
+changes <- calculate_boardings_change(data.frame(
+  `2045_ve0` = c(1.40, 2, 0, NA_real_, 1),
+  `2045_suunnitelma` = c(1.42, 1.5, 1, 1, NA_real_), check.names = FALSE
+))
+stopifnot(isTRUE(all.equal(changes$diff_boardings_per_trip[1:3], c(0.02, -0.5, 1))))
+stopifnot(isTRUE(all.equal(changes$relative_diff_boardings_per_trip[1:2], c(0.02 / 1.40, -0.25))))
+stopifnot(all(is.na(changes$relative_diff_boardings_per_trip[3:5])))
 cat("Transfer aggregation checks passed\n")

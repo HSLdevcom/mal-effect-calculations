@@ -13,7 +13,7 @@ source(here::here("scripts", "figures", "transfers_helpers.R"), encoding = "utf-
 main_scenarios <- scenarios %>%
   dplyr::filter(!sensitivity)
 scenario_names <- scenarios$scenario
-transfer_matrix_name <- "transit_transit_work_avg_boardings"
+transfer_modes <- c("transit_work", "transit_leisure")
 
 # Use the same municipal groups as the other impact assessment figures.
 zone_polygons <- readr::read_rds(
@@ -27,7 +27,9 @@ if (anyDuplicated(zone_polygons$zone) || anyNA(zone_polygons$area)) {
 }
 regional_zone_ids <- zone_polygons$zone
 
-read_scenario_transfers <- function(scenario) {
+read_mode_transfers <- function(scenario, mode) {
+  period <- "aht"
+  transfer_matrix_name <- paste0("transit_", mode, "_avg_boardings")
   scenario_attributes <- set_scenario(scenario)
   matrices_directory <- file.path(
     config::get("helmet_data"),
@@ -35,40 +37,18 @@ read_scenario_transfers <- function(scenario) {
     "Matrices"
   )
   boardings <- read_helmet_omx(
-    file.path(matrices_directory, "time_aht.omx"),
+    file.path(matrices_directory, paste0("time_", period, ".omx")),
     matrix_name = transfer_matrix_name
-  )
-  demand <- read_helmet_omx(
-    file.path(matrices_directory, "demand_aht.omx"),
-    matrix_name = "transit_work"
-  )
-
-  if (!transfer_matrix_name %in% names(boardings)) {
-    rlang::abort(
-      sprintf(
-        "Matrix '%s' is missing from %s.",
-        transfer_matrix_name,
-        file.path(matrices_directory, "time_aht.omx")
-      )
-    )
-  }
-  if (!"transit_work" %in% names(demand)) {
-    rlang::abort(
-      sprintf(
-        "Matrix 'transit_work' is missing from %s.",
-        file.path(matrices_directory, "demand_aht.omx")
-      )
-    )
-  }
-
-  boardings <- boardings %>%
+  ) %>%
     dplyr::select(
-      origin,
-      destination,
+      origin, destination,
       average_boardings = dplyr::all_of(transfer_matrix_name)
     )
-  demand <- demand %>%
-    dplyr::select(origin, destination, transit_demand = transit_work)
+  demand <- read_helmet_omx(
+    file.path(matrices_directory, paste0("demand_", period, ".omx")),
+    matrix_name = mode
+  ) %>%
+    dplyr::select(origin, destination, transit_demand = dplyr::all_of(mode))
 
   od_transfers <- demand %>%
     dplyr::left_join(boardings, by = c("origin", "destination"))
@@ -76,7 +56,7 @@ read_scenario_transfers <- function(scenario) {
   if (anyNA(od_transfers$transit_demand) ||
       any(!is.finite(od_transfers$transit_demand)) ||
       any(od_transfers$transit_demand < 0)) {
-    rlang::abort(sprintf("Invalid transit_work demand in scenario %s.", scenario))
+    rlang::abort(sprintf("Invalid %s demand in scenario %s (%s).", mode, scenario, period))
   }
 
   positive_demand <- od_transfers$transit_demand > 0
@@ -95,18 +75,21 @@ read_scenario_transfers <- function(scenario) {
       sprintf(
         paste(
           "Invalid average boardings for transit demand in scenario %s:",
-          "value %s for origin %s and destination %s."
+          "value %s for origin %s and destination %s (%s, %s)."
         ),
         scenario,
         od_transfers$average_boardings[problematic_pair],
         od_transfers$origin[problematic_pair],
-        od_transfers$destination[problematic_pair]
+        od_transfers$destination[problematic_pair],
+        mode, period
       )
     )
   }
 
-  origin_totals <- summarise_transfer_origins(od_transfers, regional_zone_ids) %>%
-    dplyr::mutate(scenario = scenario)
+  # Use morning peak hour demand directly, without expansion factors.
+  origin_totals <- summarise_transfer_origins(
+    od_transfers, regional_zone_ids
+  )
 
   if (any(!is.finite(origin_totals$transfer_events))) {
     rlang::abort(sprintf("Invalid transfer totals in scenario %s.", scenario))
@@ -117,7 +100,11 @@ read_scenario_transfers <- function(scenario) {
 
 transfers_by_scenario <- purrr::map_dfr(scenario_names, function(scenario) {
   message(sprintf("Read transfer matrices: %s", scenario))
-  read_scenario_transfers(scenario)
+  purrr::map_dfr(transfer_modes, function(mode) {
+    read_mode_transfers(scenario, mode)
+  }) %>%
+    summarise_transfer_modes() %>%
+    dplyr::mutate(scenario = scenario)
 })
 
 transfers_by_scenario <- transfers_by_scenario %>%
@@ -256,8 +243,9 @@ ggplot(graph_data, aes(x = measure, y = amount, fill = scenario_label)) +
   ) +
   labs(
     title = "Joukkoliikennematkat ja vaihtojen määrä",
+    subtitle = "Aamuhuipputunti; work- ja leisure-matkat",
     x = NULL,
-    y = "1000 matkaa / vaihtoa"
+    y = "1000 matkaa / vaihtoa / aht"
   ) +
   theme_mal_graph()
 
@@ -350,9 +338,9 @@ for (measure in c("transfer_events", "boardings_per_trip")) {
     scale_color_identity(guide = "none") +
     labs(
       title = if (is_ratio) "Nousuja joukkoliikennematkaa kohden" else "Vaihtojen määrä",
-      subtitle = "Aamuhuipputunti, transit_work; seudun sisäiset matkat",
+      subtitle = "Aamuhuipputunti, work- ja leisure-matkat; seudun sisäiset matkat",
       x = NULL,
-      y = if (is_ratio) "nousua / joukkoliikennematka" else "1000 vaihtoa"
+      y = if (is_ratio) "nousua / joukkoliikennematka" else "1000 vaihtoa / aht"
     ) +
     theme_mal_graph() +
     theme(axis.text.x = element_text(size = 8))
@@ -372,67 +360,77 @@ for (measure in c("transfer_events", "boardings_per_trip")) {
 
 # MAL plan impact ---------------------------------------------------------
 
+# Compare demand-weighted morning peak hour boardings per trip for each origin.
+# A zone with no demand has no defined mean and remains grey on the maps.
 transfer_difference <- zone_polygons %>%
   dplyr::left_join(
     zone_results %>%
       sf::st_drop_geometry() %>%
-      dplyr::select(zone, scenario, transfer_events) %>%
-      tidyr::pivot_wider(
-        names_from = scenario,
-        values_from = transfer_events
-      ) %>%
-      dplyr::mutate(
-        diff_transfer_events = (
-          .data[["2045_suunnitelma"]] - .data[["2045_ve0"]]
-        ),
-        relative_diff_transfer_events = dplyr::if_else(
-          .data[["2045_ve0"]] > 0,
-          diff_transfer_events / .data[["2045_ve0"]],
-          NA_real_
-        )
-      ) %>%
-      dplyr::select(zone, diff_transfer_events, relative_diff_transfer_events),
+      dplyr::select(zone, scenario, boardings_per_trip) %>%
+      tidyr::pivot_wider(names_from = scenario, values_from = boardings_per_trip) %>%
+      calculate_boardings_change() %>%
+      dplyr::select(zone, diff_boardings_per_trip, relative_diff_boardings_per_trip),
     by = "zone"
   )
 
-if (anyNA(transfer_difference$diff_transfer_events)) {
-  rlang::abort("Transfer impact could not be calculated for one or more zones.")
-}
+# Equal-width discrete classes: 0.04 boardings and 2 percentage points.
+# Open end classes include values beyond the displayed linear range.
+# ColorBrewer PuOr, reversed so decreases are purple and increases orange.
+# https://colorbrewer2.org/#type=diverging&scheme=PuOr&n=9
+transfer_class_colors <- rev(RColorBrewer::brewer.pal(9, "PuOr"))
+transfer_legend_theme <- theme(
+  legend.key.height = unit(4, "mm"),
+  legend.key.width = unit(4, "mm"),
+  legend.text = element_text(size = 8),
+  legend.title = element_text(size = 9)
+)
+transfer_difference <- transfer_difference %>%
+  dplyr::mutate(
+    absolute_change_class = cut(
+      diff_boardings_per_trip,
+      breaks = c(-Inf, seq(-0.14, 0.14, by = 0.04), Inf),
+      labels = c(
+        "< -0,14", "-0,14 – < -0,10", "-0,10 – < -0,06", "-0,06 – < -0,02",
+        "-0,02 – < 0,02", "0,02 – < 0,06", "0,06 – < 0,10",
+        "0,10 – < 0,14", "≥ 0,14"
+      ),
+      right = FALSE
+    ),
+    relative_change_class = cut(
+      relative_diff_boardings_per_trip,
+      breaks = c(-Inf, seq(-0.07, 0.07, by = 0.02), Inf),
+      labels = c(
+        "< -7 %", "-7 – < -5 %", "-5 – < -3 %", "-3 – < -1 %",
+        "-1 – < 1 %", "1 – < 3 %", "3 – < 5 %",
+        "5 – < 7 %", "≥ 7 %"
+      ),
+      right = FALSE
+    )
+  )
 
-difference_limit <- max(abs(transfer_difference$diff_transfer_events))
-if (!is.finite(difference_limit) || difference_limit == 0) {
-  difference_limit <- 1
-}
-
-# Blue and orange distinguish decreases and increases without a good/bad colour cue.
+# Purple and orange distinguish decreases and increases.
 transfer_difference_plot <- ggplot() +
   geom_sf(
-    mapping = aes(fill = diff_transfer_events),
+    mapping = aes(fill = absolute_change_class),
     data = transfer_difference,
-    color = "#D0CCC0",
-    linewidth = 0.08
+    color = NA
   ) +
-  scale_fill_gradient2(
-    low = "#2166AC",
-    mid = "white",
-    high = "#B35806",
-    midpoint = 0,
-    limits = c(-difference_limit, difference_limit),
-    name = "Vaihtojen määrän\nmuutos",
-    labels = scales::label_number(
-      accuracy = 1,
-      big.mark = " ",
-      decimal.mark = ","
-    ),
-    oob = scales::squish
+  scale_fill_manual(
+    values = transfer_class_colors,
+    name = "nousua",
+    breaks = levels(transfer_difference$absolute_change_class),
+    na.value = "#D9D9D9",
+    drop = FALSE,
+    guide = guide_legend(reverse = TRUE)
   ) +
   geom_basemap(scenario_ids = c("2045_ve0", "2045_suunnitelma")) +
   coord_sf_mal() +
   annotate_map(
-    title = "Vaihtojen määrän muutos",
+    title = "Absoluuttinen muutos nousuissa\njoukkoliikennematkaa kohden",
     subtitle = "2045 Vertailupohja -> 2045 Luonnos"
   ) +
-  theme_mal_map()
+  theme_mal_map() +
+  transfer_legend_theme
 
 ggsave_map(
   file.path(
@@ -444,34 +442,26 @@ ggsave_map(
 
 relative_transfer_difference_plot <- ggplot() +
   geom_sf(
-    mapping = aes(fill = relative_diff_transfer_events),
+    mapping = aes(fill = relative_change_class),
     data = transfer_difference,
-    color = "#D0CCC0",
-    linewidth = 0.08
+    color = NA
   ) +
-  scale_fill_gradient2(
-    low = "#2166AC",
-    mid = "white",
-    high = "#B35806",
-    midpoint = 0,
-    limits = c(-1, 1),
-    breaks = seq(-1, 1, by = 0.5),
-    name = "Vaihtojen määrän\nsuhteellinen muutos",
-    labels = scales::label_percent(
-      accuracy = 1,
-      suffix = " %",
-      decimal.mark = ","
-    ),
+  scale_fill_manual(
+    values = transfer_class_colors,
+    name = "Nousuja / matka\nsuhteellinen muutos",
+    breaks = levels(transfer_difference$relative_change_class),
     na.value = "#D9D9D9",
-    oob = scales::squish
+    drop = FALSE,
+    guide = guide_legend(reverse = TRUE)
   ) +
   geom_basemap(scenario_ids = c("2045_ve0", "2045_suunnitelma")) +
   coord_sf_mal() +
   annotate_map(
-    title = "Vaihtojen määrän muutos",
+    title = "Suhteellinen muutos nousuissa\njoukkoliikennematkaa kohden",
     subtitle = "2045 Vertailupohja -> 2045 Luonnos"
   ) +
-  theme_mal_map()
+  theme_mal_map() +
+  transfer_legend_theme
 
 ggsave_map(
   file.path(
@@ -479,4 +469,54 @@ ggsave_map(
     "map_diff_transfers_relative_2045_ve0-2045_suunnitelma.png"
   ),
   plot = relative_transfer_difference_plot
+)
+
+# Plan level --------------------------------------------------------------
+
+# Use the same AHT work + leisure demand-weighted mean as in the difference maps.
+plan_boardings <- zone_results %>%
+  dplyr::filter(scenario == "2045_suunnitelma") %>%
+  dplyr::mutate(
+    boardings_class = cut(
+      boardings_per_trip,
+      breaks = c(-Inf, seq(1, 2.75, by = 0.25), Inf),
+      labels = c(
+        "< 1,00", "1,00 – < 1,25", "1,25 – < 1,50", "1,50 – < 1,75",
+        "1,75 – < 2,00", "2,00 – < 2,25", "2,25 – < 2,50",
+        "2,50 – < 2,75", "≥ 2,75"
+      ),
+      right = FALSE
+    )
+  )
+
+if (nrow(plan_boardings) != nrow(zone_polygons) || anyDuplicated(plan_boardings$zone)) {
+  rlang::abort("Expected one plan boardings result per regional zone.")
+}
+
+plan_boardings_plot <- ggplot() +
+  geom_sf(
+    mapping = aes(fill = boardings_class),
+    data = plan_boardings,
+    color = NA
+  ) +
+  scale_fill_manual(
+    values = RColorBrewer::brewer.pal(9, "YlOrBr"),
+    name = "nousua",
+    breaks = levels(plan_boardings$boardings_class),
+    na.value = "#D9D9D9",
+    drop = FALSE,
+    guide = guide_legend(reverse = TRUE)
+  ) +
+  geom_basemap(scenario_ids = "2045_suunnitelma") +
+  coord_sf_mal() +
+  annotate_map(
+    title = "Nousuja joukkoliikennematkaa kohden",
+    subtitle = "2045 Luonnos"
+  ) +
+  theme_mal_map() +
+  transfer_legend_theme
+
+ggsave_map(
+  file.path(transfer_figures_directory, "map_boardings_per_trip_2045_suunnitelma.png"),
+  plot = plan_boardings_plot
 )
