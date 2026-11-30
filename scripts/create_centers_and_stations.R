@@ -14,6 +14,16 @@ network_crs <- 3879     # HELMET links.txt coordinates; units are metres.
 source_path <- here::here("data", "centers_and_stations2.gpkg")
 output_path <- here::here("data", "centers_and_stations.gpkg")
 results_path <- here::here("results", "centers-and-stations.rds")
+region_path <- here::here("data", "SuomenKuntajako_2021_100k_hs15.gpkg")
+
+# Use the same HS15 municipality boundary as scripts/basemap/municipalities.R.
+# Select station points before buffering: outside stations must not contribute
+# coverage even when their 1 km buffer reaches inside the region.
+station_region <- sf::read_sf(region_path) |>
+  sf::st_transform(network_crs) |>
+  sf::st_make_valid() |>
+  sf::st_union()
+stopifnot(length(station_region) == 1L, !sf::st_is_empty(station_region))
 
 # The baseline is named 2045_ve0 in scenarios.tsv. Expose the requested name
 # in the output, and retain ve0/ve1 aliases for existing figure consumers.
@@ -21,6 +31,19 @@ scenario_ids <- c("2023", "2045_ve0", "2045_tavoiteverkko", "2045_suunnitelma")
 scenario_names <- c("2023", "2045_vertailupohja", "2045_tavoiteverkko",
                     "2045_suunnitelma")
 station_columns <- paste0("station_", scenario_names)
+# Reviewed scenario-specific exclusions based on unchanged directional flows
+# in aht, pt and iht, checked separately for work and leisure passengers.
+# Names in this table are estimates; the node ID controls the exclusion.
+station_exclusions <- readr::read_tsv(
+  here::here("utilities", "station_exclusions.tsv"),
+  col_types = readr::cols(node = readr::col_character(),
+                         station_estimate = readr::col_character(),
+                         municipality = readr::col_character(),
+                         .default = readr::col_logical()),
+  name_repair = "minimal", show_col_types = FALSE)
+stopifnot(all(c("node", scenario_ids) %in% names(station_exclusions)),
+          !anyDuplicated(station_exclusions$node),
+          !anyNA(station_exclusions[, c("node", scenario_ids)]))
 scenarios <- readr::read_tsv(here::here("scenarios.tsv"), comment = "#",
                             show_col_types = FALSE)
 stopifnot(!anyDuplicated(scenarios$scenario),
@@ -56,8 +79,8 @@ read_station_nodes <- function(path) {
   stopifnot(all(c("Link", "node_i", "node_j", "type") %in% names(links)))
   # Types 3 = metro, 4 = train. Exclude tram/light rail (2, 5, 6).
   # These are network station nodes, not stop-level boarding records: links.txt
-  # alone cannot prove which trains stop at each node. Do not filter passenger
-  # volumes: a zero-demand station still belongs to the scenario network.
+  # alone cannot prove which trains stop at each node. Apply the reviewed
+  # exclusion table below rather than filtering all zero-demand stations.
   links <- links[!is.na(links$type) & links$type %in% c(3L, 4L), ]
   if (!nrow(links)) stop("No train/metro links in ", path)
   stopifnot(!anyNA(links$node_i), !anyNA(links$node_j))
@@ -89,9 +112,21 @@ read_station_nodes <- function(path) {
 coverage <- list(centers)
 for (i in seq_along(scenario_ids)) {
   stations <- read_station_nodes(link_paths[i])
-  message(scenario_names[i], ": ", nrow(stations), " train/metro nodes")
-  # Keep the full model network. Downstream grids determine the study area;
-  # clipping at its border would discard coverage from nearby stations.
+  excluded_nodes <- station_exclusions$node[
+    station_exclusions[[scenario_ids[i]]]]
+  if (any(!excluded_nodes %in% stations$node)) {
+    stop("Exclusion table contains nodes missing from ", scenario_ids[i], ": ",
+         paste(setdiff(excluded_nodes, stations$node), collapse = ", "))
+  }
+  outside_region <- lengths(sf::st_intersects(stations, station_region)) == 0L
+  message(scenario_names[i], ": ", sum(!outside_region),
+          " HS15 train/metro nodes; excluded ", sum(outside_region),
+          " outside HS15")
+  stations <- stations[!outside_region, ]
+  excluded_station <- stations$node %in% excluded_nodes
+  message("  Reviewed exclusions inside HS15: ", sum(excluded_station))
+  stations <- stations[!excluded_station, ]
+  if (!nrow(stations)) stop("No train/metro nodes inside HS15 in ", link_paths[i])
   buffers <- sf::st_union(sf::st_buffer(stations, dist = station_buffer_m))
   feature <- sf::st_sf(center = FALSE, geometry = buffers)
   for (column in station_columns) feature[[column]] <- FALSE

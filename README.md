@@ -33,6 +33,45 @@ Spatial input data in stored in `data` folder.
 Results from scripts and analysis-friendly tidy data are saved to `results`
 folder. Plots, graphs, and maps are saved to `figures` folder.
 
+The transfer analysis (`scripts/figures/transfers.R`) saves its figures under
+`figures/transfers`. Municipal-group figures use the same five groups as the
+car-density figure, plus the Helsinki region total. They cover trips with both
+origin and destination in the regional zone geometry; the group is determined
+by trip origin, not the traveller's home municipality.
+
+`graph_boardings_per_trip_2045.png` shows demand-weighted boardings per public
+transport trip: `sum(demand * average_boardings) / sum(demand)`. Group and regional
+ratios are calculated from summed counts. Intrazonal trips retain any zero
+boardings reported by the model, so the ratio need not equal one plus
+transfers per trip. Sensitivity ranges include the main
+scenario and its enabled sensitivity scenarios. The underlying counts, ratios,
+ranges and changes relative to the baseline are saved in
+`results/transfers_areas.tsv`; all scenarios are retained in
+`results/transfers_areas_all.rds` and origin totals in
+`results/transfers_origins_all.rds`.
+
+`map_boardings_per_trip_2045_suunnitelma.png` maps boardings per public transport
+trip in the draft plan, using the same origin-based AHT mean as the difference
+maps. The level map uses sequential classes; difference maps use nine PuOr
+classes (purple for decreases, orange for increases). Zone outlines are omitted.
+
+The transfer analysis combines `transit_work` and `transit_leisure` demand and
+their `transit_transit_*_avg_boardings` matrices from `time_aht.omx` and
+`demand_aht.omx`. Morning peak hour (`aht`) demand is used directly, without
+expansion factors; `pt` and `iht` are excluded. Demand, boardings and transfers
+are summed across the two classes before calculating means. This applies to
+all graphs and sensitivity ranges.
+
+The maps compare morning peak hour demand-weighted boardings per trip by origin,
+including all destinations. Absolute change is `plan_mean - baseline_mean`; relative
+change is `(plan_mean - baseline_mean) / baseline_mean`. Undefined means and
+relative changes with a zero baseline are grey. Municipal-group graphs retain
+their internal-regional-trip scope described above. The 1.3 boardings per
+trip reported in [Travel Survey 2023, p. 116](https://staticfiles.hsl.fi/globalassets/hsl/tutkimukset/liikkumistutkimus/liikkumistutkimus_2023_14-2024_final.pdf#page=117)
+describes residents' internal regional public transport trips across the day.
+The survey covers the whole day, whereas these model figures describe the morning
+peak hour. The populations can also differ; results are not calibrated to 1.3.
+
 Assessment scenarios are controlled in `scenarios.tsv`. Agent model scenarios
 are defined in `config.yml` and they can be changed in
 `scripts/accessibility/run.R`.
