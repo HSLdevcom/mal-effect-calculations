@@ -74,9 +74,9 @@ ggplot(results, aes(x = scenario, y = emission)) +
     values = c("#333333", "#ffffff","#ffffff", "#33333300", "#33333300", "#33333300", "#333333")
   ) +
   labs(
-    title = "Moottoriajoneuvoliikenteen CO2-päästöt kulkuneuvoittain Helsingin seudulla",
+    title = "Moottoriajoneuvoliikenteen CO₂-päästöt kulkuneuvoittain Helsingin seudulla",
     x =  NULL,
-    y = "tuhatta tonnia CO2-ekv. vuodessa"
+    y = "tuhatta tonnia CO₂-ekv. vuodessa"
   ) +
   theme_mal_graph() +
   theme(legend.position = "right")

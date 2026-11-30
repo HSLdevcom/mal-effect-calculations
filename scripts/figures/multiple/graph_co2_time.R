@@ -109,9 +109,9 @@ ggplot(results, aes(x = year, y = emission)) +
     values = c("#e0e0e0", "#333333", "#AAD3ED", "#007AC9", "#F7C8E6", "#f092cd")
   ) +
   labs(
-    title = "Moottoriajoneuvoliikenteen CO2-päästöjen kehitys Helsingin seudulla",
+    title = "Moottoriajoneuvoliikenteen CO₂-päästöjen kehitys Helsingin seudulla",
     x =  NULL,
-    y = "tuhatta tonnia CO2-ekv. vuodessa"
+    y = "tuhatta tonnia CO₂-ekv. vuodessa"
   ) +
   theme_mal_graph() +
   theme(legend.position = "right",

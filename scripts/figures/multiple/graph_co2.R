@@ -44,9 +44,9 @@ ggplot(results, aes(x = vehicle, y = emission, fill = scenario)) +
     values = mal_color
   ) +
   labs(
-    title = "Moottoriajoneuvoliikenteen CO2-päästöt Helsingin seudulla ajoneuvotyypeittäin",
+    title = "Moottoriajoneuvoliikenteen CO₂-päästöt Helsingin seudulla ajoneuvotyypeittäin",
     x =  NULL,
-    y = "tuhatta tonnia CO2-ekv. vuodessa"
+    y = "tuhatta tonnia CO₂-ekv. vuodessa"
   ) +
   theme_mal_graph()
 
