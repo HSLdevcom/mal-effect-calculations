@@ -1,4 +1,4 @@
-# OD values are validated by read_scenario_transfers() before aggregation.
+# OD values are validated by read_mode_transfers() before aggregation.
 summarise_transfer_origins <- function(od_transfers, regional_zone_ids) {
   od_transfers %>%
     dplyr::mutate(
@@ -16,9 +16,20 @@ summarise_transfer_origins <- function(od_transfers, regional_zone_ids) {
       regional_boardings = sum(boardings[within_region]),
       regional_transfer_events = sum(transfer_events[within_region]),
       transit_demand = sum(transit_demand),
+      boardings = sum(boardings),
       transfer_events = sum(transfer_events),
       .groups = "drop"
     )
+}
+
+# Combine work and leisure counts before calculating the demand-weighted mean.
+summarise_transfer_modes <- function(mode_totals) {
+  mode_totals %>%
+    dplyr::group_by(origin) %>%
+    dplyr::summarise(dplyr::across(where(is.numeric), sum), .groups = "drop") %>%
+    dplyr::mutate(boardings_per_trip = dplyr::if_else(
+      transit_demand > 0, boardings / transit_demand, NA_real_
+    ))
 }
 
 # Origin aggregates retain separate counts for OD pairs within the region.
@@ -60,4 +71,16 @@ summarise_transfer_areas <- function(origin_totals, zone_areas) {
     dplyr::mutate(boardings_per_trip = dplyr::if_else(
       transit_demand > 0, boardings / transit_demand, NA_real_
     ))
+}
+
+# Baseline and plan columns contain morning peak hour demand-weighted means, not counts.
+calculate_boardings_change <- function(zone_means) {
+  zone_means %>%
+    dplyr::mutate(
+      diff_boardings_per_trip = .data[["2045_suunnitelma"]] - .data[["2045_ve0"]],
+      relative_diff_boardings_per_trip = dplyr::if_else(
+        .data[["2045_ve0"]] > 0,
+        diff_boardings_per_trip / .data[["2045_ve0"]], NA_real_
+      )
+    )
 }

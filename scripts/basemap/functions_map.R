@@ -71,7 +71,7 @@ points2mm <- function(x) {
   return(x / (72.27 / 25.4))
 }
 
-annotate_map <- function(title, subtitle) {
+annotate_map <- function(title, subtitle, text_size = 10) {
   # Aineiston nimi: Lisenssin antaja 20XX
   caption <- paste(c("Maastotietokanta: Maanmittauslaitos 2021",
                      "Maastokartta 1:100 000: Maanmittauslaitos 2021"),
@@ -85,7 +85,7 @@ annotate_map <- function(title, subtitle) {
       hjust = 0,
       vjust = 1,
       label = title,
-      size = points2mm(10),
+      size = points2mm(text_size),
       colour = "#3E8606"
     ),
     # Subtitle
@@ -93,11 +93,11 @@ annotate_map <- function(title, subtitle) {
       "text",
       x = bbox$xmin,
       # Leave room for wrapped titles while preserving single-line placement.
-      y = bbox$ymax - 4000 * (stringr::str_count(title, "\n") + 1),
+      y = bbox$ymax - 4000 * (text_size / 10) * (stringr::str_count(title, "\n") + 1),
       hjust = 0,
       vjust = 1,
       label = subtitle,
-      size = points2mm(10),
+      size = points2mm(text_size),
       colour = "#333333"
     ),
     # Caption

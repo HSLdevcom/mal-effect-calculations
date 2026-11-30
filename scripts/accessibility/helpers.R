@@ -65,6 +65,33 @@ group_sum <- function(df, group_var, res_var){
     as_tibble()
 }
 
+# Slightly larger type for cost figures; keep changes local to these plots.
+theme_mal_cost_graph <- function() {
+  list(
+    theme_mal_graph(),
+    theme(
+      text = element_text(size = 11),
+      plot.title = element_text(size = 11),
+      axis.text = element_text(size = 9),
+      strip.text = element_text(size = 9),
+      legend.text = element_text(size = 10)
+    )
+  )
+}
+
+theme_mal_cost_map <- function() {
+  list(
+    theme_mal_map(),
+    theme(text = element_text(size = 11),
+          legend.position = c(0, 0.80))
+  )
+}
+
+annotate_cost_map <- function(title, subtitle) {
+  annotate_map(stringr::str_wrap(title, width = 42),
+               stringr::str_wrap(subtitle, width = 42), text_size = 11)
+}
+
 # Missing-value key for the transport cost maps ----
 # Use a separate colour guide, as in map_accessibility.R, so the numeric
 # fill scale can retain its stepped colour bar and its existing NA colour.

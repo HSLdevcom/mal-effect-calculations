@@ -37,7 +37,7 @@ local({
   }, character(1))
 
   area_ids <- c(
-    "helsinki_cbd", "helsinki_other", "espoo_vant_kau",
+    "helsinki_region", "helsinki_cbd", "helsinki_other", "espoo_vant_kau",
     "surround_train", "surround_other"
   )
   translations <- readr::read_tsv(
@@ -86,6 +86,9 @@ local({
   }
 
   results <- weighted_times %>%
+    # Duplicate the regional population zones before aggregation so the
+    # regional mean and sensitivity limits use residents' population weights.
+    dplyr::bind_rows(dplyr::mutate(weighted_times, area = "helsinki_region")) %>%
     dplyr::group_by(facility_group, travel_mode, travel_time_scenario, area) %>%
     dplyr::summarise(
       mean_travel_time_min = stats::weighted.mean(closest_travel_time_min, total_pop),
@@ -133,14 +136,22 @@ local({
 
   destinations <- c(
     hospitals = "lähimpään sairaalaan",
-    other_health = "lähimpään terveys- tai hyvinvointikeskukseen"
+    other_health = "lähimpään terveysasemapalveluita tuottavaan toimipisteeseen"
   )
-  modes <- c(car_leisure = "henkilöauto", transit_leisure = "joukkoliikenne")
+  modes <- c(car_leisure = "henkilöautolla", transit_leisure = "joukkoliikenteellä")
+  mode_colors <- c(car_leisure = "#F092CD", transit_leisure = "#007AC9")
   figure_directory <- here::here("figures", "health-centers")
   dir.create(figure_directory, recursive = TRUE, showWarnings = FALSE)
 
   for (group in unique(results$facility_group)) {
     for (mode in unique(results$travel_mode)) {
+      scenario_colors <- grDevices::colorRampPalette(c(
+        "#FFFFFF", mode_colors[[mode]]
+      ))(length(scenario_ids) + 1)[-1]
+      label_colors <- rep("#333333", length(scenario_ids))
+      if (mode == "transit_leisure") {
+        label_colors[length(label_colors)] <- "#FFFFFF"
+      }
       data <- results %>%
         dplyr::filter(.data$facility_group == group, .data$travel_mode == mode)
       plot <- ggplot(data, aes(x = area, y = mean_travel_time_min, fill = scenario)) +
@@ -166,23 +177,24 @@ local({
           expand = expansion(mult = c(0.025, 0.1))
         ) +
         scale_x_discrete(labels = scales::label_wrap(5), drop = FALSE) +
-        scale_fill_manual(name = NULL, values = mal_greens_fill) +
-        guides(fill = guide_legend(nrow = 2, byrow = TRUE)) +
-        scale_color_manual(guide = "none", values = mal_color) +
+        scale_fill_manual(name = NULL, values = scenario_colors) +
+        guides(fill = guide_legend(nrow = 1, byrow = TRUE)) +
+        scale_color_manual(guide = "none", values = label_colors) +
         labs(
           title = stringr::str_wrap(paste(
-            "Keskimääräinen matka-aika", destinations[[group]],
-            "asukkailla painotettuna", sprintf("(%s)", modes[[mode]])
+            "Keskimääräinen matka-aika", destinations[[group]], modes[[mode]]
           ), width = 65),
           x = NULL, y = "minuuttia"
         ) +
-        theme_mal_graph()
+        theme_mal_graph() +
+        theme(legend.key.width = grid::unit(0.4, "cm"),
+              legend.spacing.x = grid::unit(0.1, "cm"))
 
       ggsave_graph(
         file.path(figure_directory, sprintf(
           "graph_health-centers-accessibility_%s_%s.png", group, mode
         )),
-        plot = plot, width = 190, height = 100
+        plot = plot, width = 210, height = 100
       )
     }
   }

@@ -39,7 +39,7 @@ facility_groups <- list(
   ),
   other_health = list(
     label = "Terveys- ja hyvinvointilaitokset",
-    destination_label = "lähimpään terveys- tai hyvinvointikeskukseen",
+    destination_label = "lähimpään terveysasemapalveluita tuottavaan toimipisteeseen",
     purpose_names = c(
       "Terveys- ja hyvinvointilaitokset",
       "Kuntoutuslaitokset"
