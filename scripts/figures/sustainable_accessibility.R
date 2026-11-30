@@ -153,6 +153,7 @@ if (anyNA(scenario_results$total_pop)) {
 }
 
 area_levels <- c(
+  "Helsingin seutu",
   "Helsingin kantakaupunki",
   "Muu Helsinki",
   "Muu pääkaupunkiseutu",
@@ -167,6 +168,9 @@ scenario_colors <- grDevices::colorRampPalette(c("#bee4f8", "#007AC9"))(
 aggregate_accessibility <- function(data) {
   aggregated <- data %>%
     filter(!is.na(area)) %>%
+    # Calculate the regional mean from the same zones as the area bars,
+    # including only vulnerable zones when that subset is passed in.
+    bind_rows(mutate(., area = "Helsingin seutu")) %>%
     group_by(area, scenario_id, scenario, root, present, sensitivity) %>%
     summarise(
       accessibility_index = weighted.mean(
@@ -202,20 +206,25 @@ area_results <- aggregate_accessibility(scenario_results)
 # Vulnerable-area subset ----
 
 vulnerable_zones <- sf::st_read(
-  here("data", "sij2023_hsy", "sijoittelualueet2023_hsy.shp"),
+  here("data", "sij2023_hsy", "sijoittelualueet2023_hsy_3ha.shp"),
   quiet = TRUE
 ) %>%
   sf::st_drop_geometry() %>%
   transmute(
     zone = as.integer(SIJ2023),
-    des_gt_1ha
+    des_gt_3ha
   ) %>%
-  filter(des_gt_1ha == "T") %>%
+  # Shapefile versions encode this flag as numeric 1, "T", or logical TRUE.
+  filter(des_gt_3ha %in% c("1", "T", "TRUE")) %>%
   distinct(zone)
 vulnerable_zone_ids <- vulnerable_zones$zone
 
+if (length(vulnerable_zone_ids) == 0) {
+  rlang::abort("No vulnerable zones were selected from the HSY shapefile (des_gt_3ha).")
+}
+
 vulnerable_geometry <- sf::st_read(
-  here("data", "sij2023_hsy", "sijoittelualueet2023_hsy.shp"),
+  here("data", "sij2023_hsy", "sijoittelualueet2023_hsy_3ha.shp"),
   quiet = TRUE
 ) %>%
   mutate(zone = as.integer(SIJ2023)) %>%
@@ -224,6 +233,10 @@ vulnerable_geometry <- sf::st_read(
   sf::st_union()
 
 vulnerable_bbox <- sf::st_bbox(vulnerable_geometry)
+if (any(!is.finite(vulnerable_bbox))) {
+  rlang::abort("Could not calculate a finite bounding box for the vulnerable zones.")
+}
+
 hatch_offsets <- seq(
   unname(vulnerable_bbox[["ymin"]] - vulnerable_bbox[["xmax"]]),
   unname(vulnerable_bbox[["ymax"]] - vulnerable_bbox[["xmin"]]),
@@ -397,7 +410,7 @@ ggsave_map(here(
 
 plot_area_results(
   area_results,
-  "Saavutettavuus kestävillä kulkutavoilla asukkaiden näkökulmasta",
+  "Saavutettavuus kestävillä kulkutavoilla kaikilla alueilla",
   "graph_sustainable-accessibility_areas.png"
 )
 
