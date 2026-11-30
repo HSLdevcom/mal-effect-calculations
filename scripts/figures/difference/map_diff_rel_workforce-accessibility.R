@@ -27,29 +27,19 @@ results <- results0 %>%
 
 # Plot --------------------------------------------------------------------
 
-breaks <- seq(from = 0, to = 0.20, by = 0.05)
+breaks <- seq(from = 0, to = 0.40, by = 0.08)
 colors <- c("#ffffff", "#3E8606")
-nbreaks <- length(breaks)
-values <- scales::rescale(
-  x = seq(from = mean(breaks[c(1, 2)]),
-          to = mean(breaks[c(nbreaks - 1, nbreaks)]),
-          length.out = length(colors)),
-  to = c(0,1),
-  from = range(breaks)
-)
-limits <- range(breaks) + c(-0.0001, 0.0001)
-breaks <- breaks[c(-1, -length(breaks))]
+limits <- c(0, 0.40)
 
 ggplot() +
   geom_sf(mapping = aes(fill = diff_rel_workforce_accessibility),
           data = results, color = NA) +
-  scale_fill_stepsn(
+  scale_fill_gradientn(
     name = "%",
     breaks = breaks,
     labels = scales::label_percent(accuracy = 1, suffix = ""),
     limits = limits,
     colors = colors,
-    values = values,
     oob = scales::squish
   ) +
   geom_basemap(scenario_ids = c(scenario0, scenario1)) +

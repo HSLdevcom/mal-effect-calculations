@@ -61,7 +61,7 @@ ggplot() +
   geom_basemap(scenario_ids = c(scenario0, scenario1)) +
   coord_sf_mal() +
   annotate_map(
-    title = "Muutos kestävillä kulkutavoilla tehtyjen kiertomatkojen osuuksissa alueelta alkavista kiertomatkoista",
+    title = "Muutos kestävillä kulkutavoilla tehtyjen kiertomatkojen osuuksissa\nalueelta alkavista kiertomatkoista",
     subtitle = sprintf("%d %s \U2192 %d %s",
                        scenarios$year[scenarios$scenario == scenario0],
                        scenarios$name[scenarios$scenario == scenario0],

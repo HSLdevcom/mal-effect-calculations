@@ -71,12 +71,12 @@ ggplot() +
   ) +
   scale_fill_fermenter(
     type = "div",
-    palette = "RdYlGn",
+    palette = "PiYG",
     name = "%-yks.",
     breaks = seq(-0.05, 0.05, 0.02),
     limits = c(-0.07, 0.07),
     labels = scales::label_percent(accuracy = 1, suffix = " %"),
-    direction = -1,
+    direction = 1,
     oob = scales::oob_squish,
     guide = guide_colorsteps(order = 2, barheight = unit(5, "cm"))
   ) +

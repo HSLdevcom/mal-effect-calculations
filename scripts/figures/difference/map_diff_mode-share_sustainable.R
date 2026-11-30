@@ -26,18 +26,14 @@ results <- results0 %>%
 
 # Plot --------------------------------------------------------------------
 
-breaks <- seq(from = -0.275, to = 0.275, by = 0.05)
-colors <- c("#7b1154", "#ffffff", "#3E8606")
-nbreaks <- length(breaks)
-values <- scales::rescale(
-  x = seq(from = mean(breaks[c(1, 2)]),
-          to = mean(breaks[c(nbreaks - 1, nbreaks)]),
-          length.out = length(colors)),
-  to = c(0,1),
-  from = range(breaks)
-)
-limits <- range(breaks) + c(-0.0001, 0.0001)
-breaks <- breaks[c(-1, -length(breaks))]
+# Linear scale for the 2023 to 2045 baseline comparison.
+# Shares are fractions: 0.25 is a change of 25 percentage points.
+# ColourBrewer RdYlBu (9): decreases are red, increases are blue.
+colors <- c("#D73027", "#F46D43", "#FDAE61", "#FEE090", "#FFFFBF",
+            "#E0F3F8", "#ABD9E9", "#74ADD1", "#4575B4")
+limits <- c(-0.25, 0.25)
+breaks <- seq(from = -0.25, to = 0.25, by = 0.05)
+
 
 label_percent_signed <- function(x) {
   y <- scales::label_percent(accuracy = 0.1, suffix = "", decimal.mark = ",")(x)
@@ -49,19 +45,18 @@ label_percent_signed <- function(x) {
 ggplot() +
   geom_sf(mapping = aes(fill = diff_mode_share_sustainable),
           data = results, color = NA) +
-  scale_fill_stepsn(
+  scale_fill_gradientn(
     name = "%-yks.",
     breaks = breaks,
     labels = label_percent_signed,
     limits = limits,
     colors = colors,
-    values = values,
     oob = scales::squish
   ) +
   geom_basemap(scenario_ids = c(scenario0, scenario1)) +
   coord_sf_mal() +
   annotate_map(
-    title = "Muutos kestävillä kulkutavoilla tehtyjen kiertomatkojen osuuksissa alueelta alkavista kiertomatkoista",
+    title = "Muutos kestävillä kulkutavoilla tehtyjen kiertomatkojen osuuksissa\nalueelta alkavista kiertomatkoista",
     subtitle = sprintf("%d %s \U2192 %d %s",
                        scenarios$year[scenarios$scenario == scenario0],
                        scenarios$name[scenarios$scenario == scenario0],
