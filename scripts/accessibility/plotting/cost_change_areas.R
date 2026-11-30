@@ -60,7 +60,7 @@ agent_sums %>%
     title = "Muutos asukkaan matkojen suorissa kustannuksissa",
     subtitle = paste0(config::get("baseline_name"), " \U2192 ",  config::get("projected_name"))
   ) +
-  theme_mal_graph()
+  theme_mal_cost_graph()
 
 ggsave_graph(
   here("figures",

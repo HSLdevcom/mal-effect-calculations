@@ -26,8 +26,8 @@ areas <- bind_rows(
   mutate(scenario = factor(scenario,
                            levels = c(config::get("present_name"),
                                       config::get("baseline_name"),
-                                      config::get("projected_name"),
-                                      config::get("target_name"))))
+                                      config::get("target_name"),
+                                      config::get("projected_name"))))
 
 results <- areas %>%
   pivot_longer(c(cost, indirect_cost), names_to = "type", values_to = "value") %>%
@@ -36,22 +36,36 @@ results <- areas %>%
                        labels = c("Liikkumisen epäsuora kustannus",
                                   "Liikkumisen suora kustannus")))
 
-# Match the original area's facets, scenario opacity and value labels ----
+results_total <- results %>%
+  group_by(scenario, area) %>%
+  summarise(value = sum(value), .groups = "drop")
+
+# Stacked costs and totals, with scenarios from light to dark ----
 
 ggplot(results, aes(x = scenario, y = value)) +
   facet_grid(cols = vars(area), switch = "both",
              labeller = labeller(.cols = scales::label_wrap(10))) +
   geom_col(fill = "white") +
-  geom_col(aes(fill = type, alpha = forcats::fct_rev(scenario))) +
+  geom_col(aes(fill = type, alpha = scenario)) +
   geom_text(
-    aes(label = scales::label_number(accuracy = 1)(value), group = type),
+    aes(label = scales::label_number(accuracy = 1)(value), group = type,
+        colour = if_else(scenario == config::get("projected_name"),
+                         "#FFFFFF", "#333333")),
     position = position_stack(vjust = 0.5),
-    size = points2mm(8),
+    size = points2mm(9)
+  ) +
+  scale_colour_identity() +
+  geom_text(
+    data = results_total,
+    aes(label = scales::label_number(accuracy = 1)(value)),
+    vjust = -0.5,
+    size = points2mm(9),
+    fontface = "bold",
     color = "#333333"
   ) +
   scale_y_continuous(
     labels = scales::label_number(accuracy = 10),
-    expand = expansion(mult = c(0.025, 0.1))
+    expand = expansion(mult = c(0.025, 0.15))
   ) +
   scale_x_discrete(labels = NULL) +
   scale_fill_manual(
@@ -66,14 +80,14 @@ ggplot(results, aes(x = scenario, y = value)) +
   scale_alpha_discrete(
     name = NULL,
     range = c(0.333, 1),
-    guide = guide_legend(order = 2, reverse = TRUE)
+    guide = guide_legend(order = 2)
   ) +
   labs(
     title = "Liikkumisen keskimääräiset kustannukset",
     x = NULL,
     y = "eur / asukas / kk"
   ) +
-  theme_mal_graph()
+  theme_mal_cost_graph()
 
 ggsave_graph(
   here("figures", config::get("projected_scenario"),

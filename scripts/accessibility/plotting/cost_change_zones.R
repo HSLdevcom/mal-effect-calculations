@@ -84,7 +84,7 @@ ggplot() +
   ) +
   geom_basemap(scenario_ids = c(config::get("baseline_scenario"), config::get("projected_scenario"))) +
   coord_sf_mal() +
-  annotate_map(
+  annotate_cost_map(
     title = "Liikkumisen suorat kustannukset (eur)",
     subtitle = paste0(
       "Muutos: ",
@@ -93,7 +93,7 @@ ggplot() +
       config::get("baseline_name")
       )
     ) +
-  theme_mal_map()
+  theme_mal_cost_map()
 
 ggsave_map(
   here(

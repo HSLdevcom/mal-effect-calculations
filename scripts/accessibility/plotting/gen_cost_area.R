@@ -80,25 +80,31 @@ results <- areas %>%
                                   "Asumisen kustannus",
                                   "Asuntolainan lyhennykset")))
 
+results_total <- results %>%
+  group_by(scenario, area) %>%
+  summarise(cost = sum(cost), .groups = "drop")
+
 ggplot(results, aes(x = scenario, y = cost)) +
   facet_grid(cols = vars(area), switch = "both", labeller = labeller(.cols = scales::label_wrap(10))) +
   geom_col(fill = "white") +
-  geom_col(aes(fill = type, alpha = forcats::fct_rev(scenario))) +
+  geom_col(aes(fill = type, alpha = scenario)) +
   geom_text(
-    aes(label = scales::label_number(accuracy = 1)(cost), group = type),
+    aes(label = scales::label_number(accuracy = 1)(cost), group = type,
+        colour = if_else(scenario == config::get("projected_name"),
+                         "#FFFFFF", "#333333")),
     position = position_stack(vjust = 0.5),
-    size = points2mm(8),
-    color = "#333333"
+    size = points2mm(9)
   ) +
-  # geom_text(data = results_total,
-  #           aes(label = scales::label_percent(accuracy = 1, suffix = "")(cost)),
-  #           vjust = -0.5,
-  #           size = points2mm(8),
-  #           fontface = "bold",
-  #           color = "#333333") +
+  scale_colour_identity() +
+  geom_text(data = results_total,
+            aes(label = scales::label_number(accuracy = 1)(cost)),
+            vjust = -0.5,
+            size = points2mm(9),
+            fontface = "bold",
+            color = "#333333") +
   scale_y_continuous(
     labels = scales::label_number(accuracy = 10),
-    expand = expansion(mult = c(0.025, 0.1))
+    expand = expansion(mult = c(0.025, 0.15))
   ) +
   scale_x_discrete(
     labels = NULL
@@ -114,14 +120,14 @@ ggplot(results, aes(x = scenario, y = cost)) +
   scale_alpha_discrete(
     name = NULL,
     range = c(0.333, 1),
-    guide = guide_legend(order = 2, reverse = TRUE)
+    guide = guide_legend(order = 2)
   ) +
   labs(
     title = "Liikkumisen ja asumisen keskimääräiset kustannukset",
     x = NULL,
     y = "eur / asukas / kk"
   ) +
-  theme_mal_graph()
+  theme_mal_cost_graph()
 
 ggsave_graph(here::here("figures",
                         config::get("projected_scenario"),
@@ -143,25 +149,31 @@ results <- areas %>%
                                   "Asumisen kustannus",
                                   "Asuntolainan lyhennykset")))
 
+results_total <- results %>%
+  group_by(scenario, area) %>%
+  summarise(cost = sum(cost), .groups = "drop")
+
 ggplot(results, aes(x = scenario, y = cost)) +
   facet_grid(cols = vars(area), switch = "both", labeller = labeller(.cols = scales::label_wrap(10))) +
   geom_col(fill = "white") +
-  geom_col(aes(fill = type, alpha = forcats::fct_rev(scenario))) +
+  geom_col(aes(fill = type, alpha = scenario)) +
   geom_text(
-    aes(label = scales::label_number(accuracy = 1)(cost), group = type),
+    aes(label = scales::label_number(accuracy = 1)(cost), group = type,
+        colour = if_else(scenario == config::get("projected_name"),
+                         "#FFFFFF", "#333333")),
     position = position_stack(vjust = 0.5),
-    size = points2mm(8),
-    color = "#333333"
+    size = points2mm(9)
   ) +
-  # geom_text(data = results_total,
-  #           aes(label = scales::label_percent(accuracy = 1, suffix = "")(cost)),
-  #           vjust = -0.5,
-  #           size = points2mm(8),
-  #           fontface = "bold",
-  #           color = "#333333") +
+  scale_colour_identity() +
+  geom_text(data = results_total,
+            aes(label = scales::label_number(accuracy = 1)(cost)),
+            vjust = -0.5,
+            size = points2mm(9),
+            fontface = "bold",
+            color = "#333333") +
   scale_y_continuous(
     labels = scales::label_number(accuracy = 10),
-    expand = expansion(mult = c(0.025, 0.1))
+    expand = expansion(mult = c(0.025, 0.15))
   ) +
   scale_x_discrete(
     labels = NULL
@@ -176,14 +188,14 @@ ggplot(results, aes(x = scenario, y = cost)) +
   scale_alpha_discrete(
     name = NULL,
     range = c(0.333, 1),
-    guide = guide_legend(order = 2, reverse = TRUE)
+    guide = guide_legend(order = 2)
   ) +
   labs(
     title = "Liikkumisen ja asumisen keskimääräiset kustannukset",
     x = NULL,
     y = "eur / asukas / kk"
   ) +
-  theme_mal_graph()
+  theme_mal_cost_graph()
 
 ggsave_graph(here::here("figures",
                         config::get("projected_scenario"),

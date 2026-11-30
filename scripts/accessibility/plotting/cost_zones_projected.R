@@ -22,7 +22,7 @@ load(file_path)
 zones <- readr::read_rds(here::here("results", "zones.rds"))
 
 zones <- zones %>%
-  dplyr::rename(zone = SIJ2019)
+  dplyr::rename(zone = all_of(if ("SIJ2023" %in% names(zones)) "SIJ2023" else "SIJ2019"))
 
 # Calc cost per month ----
 
@@ -70,11 +70,11 @@ ggplot() +
   ) +
   geom_basemap(scenario_ids = config::get("projected_scenario")) +
   coord_sf_mal() +
-  annotate_map(
+  annotate_cost_map(
     title = "Liikkumisen suorat kustannukset (eur)",
     subtitle = config::get("projected_name")
   ) +
-  theme_mal_map()
+  theme_mal_cost_map()
 
 ggsave_map(
   here(
@@ -99,11 +99,11 @@ ggplot() +
   ) +
   geom_basemap(scenario_ids = config::get("projected_scenario")) +
   coord_sf_mal() +
-  annotate_map(
+  annotate_cost_map(
     title = "Liikkumisen ja asumisen suorat menot (eur)",
     subtitle = config::get("projected_name")
   ) +
-  theme_mal_map()
+  theme_mal_cost_map()
 
 ggsave_map(
   here(
@@ -129,11 +129,11 @@ ggplot() +
   ) +
   geom_basemap(scenario_ids = config::get("projected_scenario")) +
   coord_sf_mal() +
-  annotate_map(
+  annotate_cost_map(
     title = "Osuus tuloista liikkumiseen ja asumiseen",
     subtitle = config::get("projected_name")
   ) +
-  theme_mal_map()
+  theme_mal_cost_map()
 
 ggsave_map(
   here(
