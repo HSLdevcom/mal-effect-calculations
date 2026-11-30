@@ -45,7 +45,7 @@ ggplot(results, aes(x = area, y = sustainable_accessibility_scaled)) +
     values = mal_color
   ) +
   labs(
-    title = "Saavutettavuus kestävillä kulkutavoilla asukkaiden näkökulmasta",
+    title = "Saavutettavuus kestävillä kulkutavoilla kaikilla alueilla",
     x = NULL,
     y = "indeksi"
   ) +

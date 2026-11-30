@@ -6,7 +6,7 @@ options(warn=1, scipen = 1000000)
 options(readr.show_progress = FALSE)
 Sys.setenv(R_CONFIG_ACTIVE = "default")
 
-rerun_preparation <- FALSE # TRUE: rebuild results; FALSE: load existing RDS files.
+rerun_preparation <- TRUE # TRUE: rebuild results; FALSE: load existing RDS files.
 
 if (rerun_preparation) {
   # Validate scenarios ------------------------------------------------------
@@ -18,8 +18,9 @@ if (rerun_preparation) {
 
   source(here::here("scripts", "utils.R"), encoding = "utf-8")
   source(here::here("scripts", "basemap", "run.R"), encoding = "utf-8")
+  source(here::here("scripts", "create_centers_and_stations.R"), encoding = "utf-8")
   source(here::here("scripts", "basemap", "functions_map.R"), encoding = "utf-8")
-  source(here::here("scripts", "basemap", "ensi.R"), encoding = "utf-8")
+  #source(here::here("scripts", "basemap", "ensi.R"), encoding = "utf-8")
   source(here::here("scripts", "basemap", "centers-and-stations.R"), encoding = "utf-8")
   source(here::here("scripts", "figures", "squares.R"), encoding = "utf-8")
 
@@ -141,14 +142,14 @@ source(here::here("scripts", "figures", "health-centers-accessibility.R"), encod
 source(here::here("scripts", "figures", "transfers.R"), encoding = "utf-8")
 source(here::here("scripts", "figures", "sustainable_accessibility.R"), encoding = "utf-8")
 
-#Transit crowding
-source(here::here("scripts", "figures", "validate_scenarios.R"),
-       encoding = "UTF-8")
-source(here::here("scripts", "utils.R"), encoding = "UTF-8")
+# #Transit crowding
+# source(here::here("scripts", "figures", "validate_scenarios.R"),
+#        encoding = "UTF-8")
+# source(here::here("scripts", "utils.R"), encoding = "UTF-8")
 
-for (scenario in scenarios$scenario[!scenarios$sensitivity]) {
-  scenario_attributes <- set_scenario(scenario)
-  source(here::here("scripts", "figures", "single",
-                   "map_transit-crowding.R"),
-         encoding = "UTF-8")
-}
+# for (scenario in scenarios$scenario[!scenarios$sensitivity]) {
+#   scenario_attributes <- set_scenario(scenario)
+#   source(here::here("scripts", "figures", "single",
+#                    "map_transit-crowding.R"),
+#          encoding = "UTF-8")
+# }
