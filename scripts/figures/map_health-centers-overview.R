@@ -54,6 +54,7 @@ health_centers_overview_map <- ggplot() +
   scale_shape_manual(
     values = c("Nykyinen" = 16, "Suunniteltu" = 17),
     breaks = c("Nykyinen", "Suunniteltu"),
+    labels = c("Nykyinen", "Tuleva"),
     name = "Tila"
   ) +
   guides(
@@ -63,7 +64,7 @@ health_centers_overview_map <- ggplot() +
   coord_sf_mal() +
   annotate_map(
     title = "Helsingin seudun terveys- ja hyvinvointilaitokset",
-    subtitle = "Nykyiset ja suunnitellut kohteet sijoittelualueilla"
+    subtitle = "Nykyiset ja tulevat kohteet sijoittelualueilla"
   ) +
   theme_mal_map() +
   theme(

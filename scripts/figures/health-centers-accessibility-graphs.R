@@ -85,117 +85,155 @@ local({
     rlang::abort("Expected finite, non-negative travel times for every population zone.")
   }
 
-  results <- weighted_times %>%
-    # Duplicate the regional population zones before aggregation so the
-    # regional mean and sensitivity limits use residents' population weights.
-    dplyr::bind_rows(dplyr::mutate(weighted_times, area = "helsinki_region")) %>%
-    dplyr::group_by(facility_group, travel_mode, travel_time_scenario, area) %>%
-    dplyr::summarise(
-      mean_travel_time_min = stats::weighted.mean(closest_travel_time_min, total_pop),
-      total_pop = sum(total_pop),
-      .groups = "drop"
-    )
+  comparison_results <- list()
+  for (exclude_zero_od in c(FALSE, TRUE)) {
+    output_suffix <- if (exclude_zero_od) "-without-zero-od" else ""
+    # This sensitivity excludes zero-minute closest-facility observations from
+    # the mean, including their population weights. Do not select another site
+    # or redistribute the excluded residents to other zones.
+    graph_times <- weighted_times %>%
+      dplyr::filter(!exclude_zero_od | .data$closest_travel_time_min > 0)
 
-  if (any(results$total_pop <= 0) || any(!is.finite(results$mean_travel_time_min))) {
-    rlang::abort("Each municipality group must have a positive total population.")
-  }
-
-  # Aggregate each sensitivity using its own population before taking the
-  # range. Include the main scenario so its bar is always inside the interval.
-  results <- results %>%
-    dplyr::left_join(
-      scenario_definitions %>%
-        dplyr::select(travel_time_scenario = scenario, root, present, sensitivity),
-      by = "travel_time_scenario"
-    )
-  limits <- results %>%
-    dplyr::filter(!present) %>%
-    dplyr::group_by(facility_group, travel_mode, area, root) %>%
-    dplyr::summarise(
-      mean_travel_time_min_lower = min(mean_travel_time_min),
-      mean_travel_time_min_upper = max(mean_travel_time_min),
-      .groups = "drop"
-    )
-  readr::write_csv(results, here::here(
-    "results", "health-centers-accessibility-areas-all.csv"
-  ))
-  results <- results %>%
-    dplyr::filter(!sensitivity) %>%
-    dplyr::left_join(limits, by = c("facility_group", "travel_mode", "area", "root"))
-
-  readr::write_csv(results, here::here(
-    "results", "health-centers-accessibility-areas.csv"
-  ))
-  results <- results %>%
-    dplyr::mutate(
-      area = factor(area, levels = area_ids, labels = area_labels),
-      scenario = factor(
-        travel_time_scenario, levels = scenario_ids, labels = scenario_labels
+    results <- graph_times %>%
+      # Duplicate the regional population zones before aggregation so the
+      # regional mean and sensitivity limits use residents' population weights.
+      dplyr::bind_rows(dplyr::mutate(graph_times, area = "helsinki_region")) %>%
+      dplyr::group_by(facility_group, travel_mode, travel_time_scenario, area) %>%
+      dplyr::summarise(
+        mean_travel_time_min = stats::weighted.mean(closest_travel_time_min, total_pop),
+        total_pop = sum(total_pop),
+        .groups = "drop"
       )
+
+    if (any(results$total_pop <= 0) || any(!is.finite(results$mean_travel_time_min))) {
+      rlang::abort("Each municipality group must have a positive total population.")
+    }
+    result_keys <- c("facility_group", "travel_mode", "travel_time_scenario", "area")
+    if (!exclude_zero_od) {
+      expected_groups <- dplyr::select(results, dplyr::all_of(result_keys))
+    } else if (nrow(dplyr::anti_join(expected_groups, results, by = result_keys)) > 0) {
+      rlang::abort("Removing zero-minute observations leaves an empty municipality group.")
+    }
+
+    # Aggregate each sensitivity using its own population before taking the
+    # range. Include the main scenario so its bar is always inside the interval.
+    results <- results %>%
+      dplyr::left_join(
+        scenario_definitions %>%
+          dplyr::select(travel_time_scenario = scenario, root, present, sensitivity),
+        by = "travel_time_scenario"
+      )
+    limits <- results %>%
+      dplyr::filter(!present) %>%
+      dplyr::group_by(facility_group, travel_mode, area, root) %>%
+      dplyr::summarise(
+        mean_travel_time_min_lower = min(mean_travel_time_min),
+        mean_travel_time_min_upper = max(mean_travel_time_min),
+        .groups = "drop"
+      )
+    readr::write_csv(results, here::here(
+      "results", paste0("health-centers-accessibility-areas-all", output_suffix, ".csv")
+    ))
+    results <- results %>%
+      dplyr::filter(!sensitivity) %>%
+      dplyr::left_join(limits, by = c("facility_group", "travel_mode", "area", "root"))
+
+    readr::write_csv(results, here::here(
+      "results", paste0("health-centers-accessibility-areas", output_suffix, ".csv")
+    ))
+    comparison_results[[if (exclude_zero_od) "without_zero_od" else "with_zero_od"]] <-
+      results %>%
+        dplyr::select(dplyr::all_of(result_keys), mean_travel_time_min, total_pop)
+    results <- results %>%
+      dplyr::mutate(
+        area = factor(area, levels = area_ids, labels = area_labels),
+        scenario = factor(
+          travel_time_scenario, levels = scenario_ids, labels = scenario_labels
+        )
+      )
+
+    destinations <- c(
+      hospitals = "lähimpään sairaalaan",
+      other_health = "lähimpään terveysasemapalveluita tuottavaan toimipisteeseen"
     )
+    modes <- c(car_leisure = "henkilöautolla", transit_leisure = "joukkoliikenteellä")
+    mode_colors <- c(car_leisure = "#F092CD", transit_leisure = "#007AC9")
+    figure_directory <- here::here("figures", "health-centers")
+    dir.create(figure_directory, recursive = TRUE, showWarnings = FALSE)
 
-  destinations <- c(
-    hospitals = "lähimpään sairaalaan",
-    other_health = "lähimpään terveysasemapalveluita tuottavaan toimipisteeseen"
-  )
-  modes <- c(car_leisure = "henkilöautolla", transit_leisure = "joukkoliikenteellä")
-  mode_colors <- c(car_leisure = "#F092CD", transit_leisure = "#007AC9")
-  figure_directory <- here::here("figures", "health-centers")
-  dir.create(figure_directory, recursive = TRUE, showWarnings = FALSE)
-
-  for (group in unique(results$facility_group)) {
-    for (mode in unique(results$travel_mode)) {
-      scenario_colors <- grDevices::colorRampPalette(c(
-        "#FFFFFF", mode_colors[[mode]]
-      ))(length(scenario_ids) + 1)[-1]
-      label_colors <- rep("#333333", length(scenario_ids))
-      if (mode == "transit_leisure") {
-        label_colors[length(label_colors)] <- "#FFFFFF"
-      }
-      data <- results %>%
-        dplyr::filter(.data$facility_group == group, .data$travel_mode == mode)
-      plot <- ggplot(data, aes(x = area, y = mean_travel_time_min, fill = scenario)) +
-        geom_col(position = position_dodge2()) +
-        geom_errorbar(
-          aes(ymin = mean_travel_time_min_lower, ymax = mean_travel_time_min_upper),
-          position = position_dodge2(width = 0.9, padding = 0.66),
-          color = "#333333", linewidth = 0.35, na.rm = TRUE
-        ) +
-        geom_text(
-          aes(
-            y = mean_travel_time_min / 2,
-            label = scales::label_number(accuracy = 0.1, decimal.mark = ",")(
-              mean_travel_time_min
+    for (group in unique(results$facility_group)) {
+      for (mode in unique(results$travel_mode)) {
+        scenario_colors <- grDevices::colorRampPalette(c(
+          "#FFFFFF", mode_colors[[mode]]
+        ))(length(scenario_ids) + 1)[-1]
+        label_colors <- rep("#333333", length(scenario_ids))
+        if (mode == "transit_leisure") {
+          label_colors[length(label_colors)] <- "#FFFFFF"
+        }
+        data <- results %>%
+          dplyr::filter(.data$facility_group == group, .data$travel_mode == mode)
+        plot <- ggplot(data, aes(x = area, y = mean_travel_time_min, fill = scenario)) +
+          geom_col(position = position_dodge2()) +
+          geom_errorbar(
+            aes(ymin = mean_travel_time_min_lower, ymax = mean_travel_time_min_upper),
+            position = position_dodge2(width = 0.9, padding = 0.66),
+            color = "#333333", linewidth = 0.35, na.rm = TRUE
+          ) +
+          geom_text(
+            aes(
+              y = mean_travel_time_min / 2,
+              label = scales::label_number(accuracy = 0.1, decimal.mark = ",")(
+                mean_travel_time_min
+              ),
+              color = scenario
             ),
-            color = scenario
-          ),
-          position = position_dodge2(width = 0.9),
-          size = points2mm(8)
-        ) +
-        scale_y_continuous(
-          labels = scales::label_number(decimal.mark = ","),
-          expand = expansion(mult = c(0.025, 0.1))
-        ) +
-        scale_x_discrete(labels = scales::label_wrap(5), drop = FALSE) +
-        scale_fill_manual(name = NULL, values = scenario_colors) +
-        guides(fill = guide_legend(nrow = 1, byrow = TRUE)) +
-        scale_color_manual(guide = "none", values = label_colors) +
-        labs(
-          title = stringr::str_wrap(paste(
-            "Keskimääräinen matka-aika", destinations[[group]], modes[[mode]]
-          ), width = 65),
-          x = NULL, y = "minuuttia"
-        ) +
-        theme_mal_graph() +
-        theme(legend.key.width = grid::unit(0.4, "cm"),
-              legend.spacing.x = grid::unit(0.1, "cm"))
+            position = position_dodge2(width = 0.9),
+            size = points2mm(8)
+          ) +
+          scale_y_continuous(
+            labels = scales::label_number(decimal.mark = ","),
+            expand = expansion(mult = c(0.025, 0.1))
+          ) +
+          scale_x_discrete(labels = scales::label_wrap(5), drop = FALSE) +
+          scale_fill_manual(name = NULL, values = scenario_colors) +
+          guides(fill = guide_legend(nrow = 1, byrow = TRUE)) +
+          scale_color_manual(guide = "none", values = label_colors) +
+          labs(
+            title = stringr::str_wrap(paste(
+              "Keskimääräinen matka-aika", destinations[[group]], modes[[mode]]
+            ), width = 65),
+            subtitle = if (exclude_zero_od) "0 min havainnot poistettu keskiarvoista" else NULL,
+            x = NULL, y = "minuuttia"
+          ) +
+          theme_mal_graph() +
+          theme(legend.key.width = grid::unit(0.4, "cm"),
+                legend.spacing.x = grid::unit(0.1, "cm"))
 
-      ggsave_graph(
-        file.path(figure_directory, sprintf(
-          "graph_health-centers-accessibility_%s_%s.png", group, mode
-        )),
-        plot = plot, width = 210, height = 100
-      )
+        ggsave_graph(
+          file.path(figure_directory, sprintf(
+            "graph_health-centers-accessibility_%s_%s%s.png", group, mode, output_suffix
+          )),
+          plot = plot, width = 210, height = 100
+        )
+      }
     }
   }
+
+  comparison <- dplyr::inner_join(
+    comparison_results$with_zero_od,
+    comparison_results$without_zero_od,
+    by = result_keys,
+    suffix = c("_with_zero_od", "_without_zero_od")
+  ) %>%
+    dplyr::mutate(
+      difference_min = mean_travel_time_min_without_zero_od - mean_travel_time_min_with_zero_od,
+      difference_pct = dplyr::if_else(
+        mean_travel_time_min_with_zero_od > 0,
+        100 * difference_min / mean_travel_time_min_with_zero_od,
+        NA_real_
+      )
+    )
+  readr::write_csv(comparison, here::here(
+    "results", "health-centers-accessibility-zero-od-comparison.csv"
+  ))
 })
