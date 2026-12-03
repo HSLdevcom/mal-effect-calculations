@@ -70,11 +70,11 @@ ggplot() +
   ) +
   geom_basemap(scenario_ids = config::get("present_scenario")) +
   coord_sf_mal() +
+  theme_mal_cost_map() +
   annotate_cost_map(
     title = "Liikkumisen suorat kustannukset (eur)",
     subtitle = config::get("present_name")
-  ) +
-  theme_mal_cost_map()
+  )
 
 ggsave_map(
   here(
@@ -97,11 +97,11 @@ ggplot() +
   ) +
   geom_basemap(scenario_ids = config::get("present_scenario")) +
   coord_sf_mal() +
+  theme_mal_cost_map() +
   annotate_cost_map(
     title = "Asumisen menot (eur)",
     subtitle = config::get("present_name")
-  ) +
-  theme_mal_cost_map()
+  )
 
 ggsave_map(
   here(
@@ -126,11 +126,11 @@ ggplot() +
   ) +
   geom_basemap(scenario_ids = config::get("present_scenario")) +
   coord_sf_mal() +
+  theme_mal_cost_map() +
   annotate_cost_map(
     title = "Liikkumisen ja asumisen suorat menot (eur)",
     subtitle = config::get("present_name")
-  ) +
-  theme_mal_cost_map()
+  )
 
 ggsave_map(
   here(
@@ -153,11 +153,11 @@ ggplot() +
   ) +
   geom_basemap(scenario_ids = config::get("present_scenario")) +
   coord_sf_mal() +
+  theme_mal_cost_map() +
   annotate_cost_map(
     title = "Mediaanitulot (eur)",
     subtitle = config::get("present_name")
-  ) +
-  theme_mal_cost_map()
+  )
 
 ggsave_map(
   here(
@@ -183,11 +183,11 @@ ggplot() +
   ) +
   geom_basemap(scenario_ids = config::get("present_scenario")) +
   coord_sf_mal() +
+  theme_mal_cost_map() +
   annotate_cost_map(
     title = "Osuus tuloista liikkumiseen ja asumiseen",
     subtitle = config::get("present_name")
-  ) +
-  theme_mal_cost_map()
+  )
 
 ggsave_map(
   here(

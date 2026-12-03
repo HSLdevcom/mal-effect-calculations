@@ -82,14 +82,20 @@ theme_mal_cost_graph <- function() {
 theme_mal_cost_map <- function() {
   list(
     theme_mal_map(),
-    theme(text = element_text(size = 11),
-          legend.position = c(0, 0.80))
+    theme(text = element_text(size = 11))
   )
 }
 
 annotate_cost_map <- function(title, subtitle) {
-  annotate_map(stringr::str_wrap(title, width = 42),
-               stringr::str_wrap(subtitle, width = 42), text_size = 11)
+  title <- stringr::str_wrap(title, width = 42)
+  subtitle <- stringr::str_wrap(subtitle, width = 42)
+  extra_lines <- stringr::str_count(title, "\n") +
+    stringr::str_count(subtitle, "\n")
+  list(
+    annotate_map(title, subtitle, text_size = 11),
+    # Keep the original legend position, allowing room only for wrapped text.
+    theme(legend.position = c(0, 0.90 - 0.04 * extra_lines))
+  )
 }
 
 # Missing-value key for the transport cost maps ----

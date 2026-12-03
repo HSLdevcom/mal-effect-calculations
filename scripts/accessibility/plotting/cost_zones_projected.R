@@ -70,11 +70,11 @@ ggplot() +
   ) +
   geom_basemap(scenario_ids = config::get("projected_scenario")) +
   coord_sf_mal() +
+  theme_mal_cost_map() +
   annotate_cost_map(
     title = "Liikkumisen suorat kustannukset (eur)",
     subtitle = config::get("projected_name")
-  ) +
-  theme_mal_cost_map()
+  )
 
 ggsave_map(
   here(
@@ -99,11 +99,11 @@ ggplot() +
   ) +
   geom_basemap(scenario_ids = config::get("projected_scenario")) +
   coord_sf_mal() +
+  theme_mal_cost_map() +
   annotate_cost_map(
     title = "Liikkumisen ja asumisen suorat menot (eur)",
     subtitle = config::get("projected_name")
-  ) +
-  theme_mal_cost_map()
+  )
 
 ggsave_map(
   here(
@@ -129,11 +129,11 @@ ggplot() +
   ) +
   geom_basemap(scenario_ids = config::get("projected_scenario")) +
   coord_sf_mal() +
+  theme_mal_cost_map() +
   annotate_cost_map(
     title = "Osuus tuloista liikkumiseen ja asumiseen",
     subtitle = config::get("projected_name")
-  ) +
-  theme_mal_cost_map()
+  )
 
 ggsave_map(
   here(

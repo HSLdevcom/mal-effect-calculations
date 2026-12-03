@@ -62,11 +62,11 @@ plot_indirect_cost <- function(cost_column, scenario_name, scenario_id,
     ) +
     geom_basemap(scenario_ids = scenario_id) +
     coord_sf_mal() +
+    theme_mal_cost_map() +
     annotate_cost_map(
       title = cost_title,
       subtitle = scenario_name
-    ) +
-    theme_mal_cost_map()
+    )
 
   ggsave_map(
     here("figures", config::get("projected_scenario"),
@@ -105,12 +105,12 @@ ggplot() +
   geom_basemap(scenario_ids = c(config::get("baseline_scenario"),
                                   config::get("projected_scenario"))) +
   coord_sf_mal() +
+  theme_mal_cost_map() +
   annotate_cost_map(
     title = "Liikkumisen epäsuorat kustannukset (eur)",
     subtitle = paste0("Muutos: ", config::get("projected_name"),
                       " - ", config::get("baseline_name"))
-  ) +
-  theme_mal_cost_map()
+  )
 
 ggsave_map(
   here("figures", config::get("projected_scenario"),
