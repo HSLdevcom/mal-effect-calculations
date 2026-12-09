@@ -22,12 +22,10 @@ local({
     stop("Every exported scenario and its root must be included in the scenario lists and scenarios.tsv.")
   }
 
-  # Archived inputs describe the run even if the forecast inputs later change.
-  # Older runs have no archive, so use their configured forecast directory.
+  # Use the configured forecast inputs for cost assumptions.
   find_cost_file <- function(id, extension) {
     attributes <- scenarios[match(id, scenarios$scenario), ]
     directories <- c(
-      file.path(config::get("helmet_data"), attributes$results, "inputs", attributes$forecast),
       file.path(config::get("forecast_zonedata_path"), attributes$forecast)
     )
     for (directory in directories) {
@@ -42,6 +40,35 @@ local({
                  extension, id, paste(directories, collapse = ", ")))
   }
 
+  parse_tco_factors <- function(tco_file) {
+    tco_name <- tolower(basename(tco_file))
+    number <- "([0-9]+(?:[.,][0-9]+)?)"
+    split <- stringr::str_match(
+      tco_name, paste0("_hsl", number, "_other", number, "\\.tco$")
+    )
+    percent <- stringr::str_match(
+      tco_name, paste0("_", number, "pct\\.tco$")
+    )[, 2]
+    to_factor <- function(x) as.numeric(sub(",", ".", x, fixed = TRUE)) / 100
+
+    if (!is.na(split[1, 2])) {
+      hsl <- to_factor(split[1, 2])
+      other <- to_factor(split[1, 3])
+    } else if (!is.na(percent)) {
+      hsl <- other <- to_factor(percent)
+    } else if (grepl("^[0-9]{4}\\.tco$", tco_name)) {
+      hsl <- other <- 1
+    } else {
+      stop(sprintf("Cannot determine TCO factors from filename: %s.", tco_file))
+    }
+
+    tibble::tibble(
+      tco_factor = if (hsl == other) hsl else NA_real_,
+      tco_hsl_factor = hsl,
+      tco_other_factor = other
+    )
+  }
+
   cost_inputs <- purrr::map_dfr(scenario_ids, function(id) {
     cco_file <- find_cost_file(id, "cco")
     tco_file <- find_cost_file(id, "tco")
@@ -52,18 +79,10 @@ local({
       stop(sprintf("Expected one non-negative dist_cost value in %s.", cco_file))
     }
 
-    tco_name <- tolower(basename(tco_file))
-    percent <- stringr::str_match(tco_name, "_([0-9]+(?:[.,][0-9]+)?)pct\\.tco$")[, 2]
-    tco_factor <- if (!is.na(percent)) {
-      as.numeric(sub(",", ".", percent, fixed = TRUE)) / 100
-    } else if (grepl("^[0-9]{4}\\.tco$", tco_name)) {
-      1
-    } else {
-      stop(sprintf("Cannot determine TCO factor from filename: %s.", tco_file))
-    }
-
-    tibble::tibble(scenario = id, cco_eur_per_km = cco$dist_cost,
-                   tco_factor = tco_factor)
+    dplyr::bind_cols(
+      tibble::tibble(scenario = id, cco_eur_per_km = cco$dist_cost),
+      parse_tco_factors(tco_file)
+    )
   })
   metadata <- dplyr::left_join(metadata, cost_inputs, by = "scenario")
 
@@ -136,8 +155,8 @@ local({
     "Scenarios", "Includes scenario_list and sensitivity_scenario_list from run.R, in that order.",
     "Scenario identity", "scenario is the unique ID from scenarios.tsv; name can be shared by multiple scenarios.",
     "CCO", "cco_eur_per_km is dist_cost read from the scenario's .cco file, in EUR/km.",
-    "TCO", "tco_factor comes from the .tco filename: _120pct means 1.2, _80pct means 0.8, and a plain year filename (such as 2026.tco) means 1.0.",
-    "Cost input sources", "Prefer the result folder's archived inputs; fall back to the configured forecast directory when an archived file is unavailable.",
+    "TCO", "Nominal factors come from the .tco filename: _120pct means 1.2 and a plain year means 1.0 for both groups. _hsl96_other80 means tco_hsl_factor = 0.96 and tco_other_factor = 0.80. tco_factor is blank when the groups differ. These labels do not verify individual fares in the file.",
+    "Cost input sources", "Cost assumptions use the configured forecast directory, which may differ from the inputs used for the saved model run.",
     "Summary", "Sustainable share and total annual road-traffic emissions for Helsingin seutu (Helsinki region).",
     "Sustainable_modes", "All areas from areas_<scenario>.rds; areas overlap and should not be added together.",
     "Sustainable share", "Percentage of tours starting in the area: transit, bike, walk and park and ride. Values run from 0 to 100.",
